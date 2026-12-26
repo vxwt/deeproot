@@ -29,14 +29,13 @@ function audioOn(){
 function audioTick(input){
  if(!ac)return;
  let t=ac.currentTime,g=game,drive=scene==='race'&&!muted;
- let rpm=(g.v*3.6-[0,0,51,91,133,174,214,248][g.gear])/45;
- let base=43+(g.gear>1?42:0)+rpm*65+5*g.boost+(input.gas?6:0);
+ let base=31+revLevel(g)*108+4*g.boost+(input.gas?6:0);
  for(let {o,r} of tones)o.frequency.setTargetAtTime(base*r,t,.069);
  tones[0].mg.gain.setTargetAtTime(drive?(input.gas?.49:.292)*(g.shift>0?.29:1):0,t,.035);
  motor.frequency.setTargetAtTime(170+base*(input.gas?3.09:1.74)+g.boost*367,t,.06);
  roadAudio.level.gain.setTargetAtTime(drive?g.v*.00117+g.boost*.238:0,t,.058);
- skidAudio.level.gain.setTargetAtTime(drive?g.drift*.28:0,t,.056);
- skidAudio.filter.frequency.setTargetAtTime(1050+sin(g.elapsed*21)*131+g.v*8,t,.079);
+ skidAudio.level.gain.setTargetAtTime(drive?g.drift*.213:0,t,.056);
+ skidAudio.filter.frequency.setTargetAtTime(820+sin(g.elapsed*21)*76+g.v*7+abs(g.slip)*822,t,.079);
 }
 function sound(id){
  if(!ac||muted)return;

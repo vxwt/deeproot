@@ -24,15 +24,16 @@ function at(s){
  return {s,x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),h:mix(a.h,b.h,t),k:mix(a.k,b.k,t),bank:mix(a.bank,b.bank,t),slope:mix(a.slope,b.slope,t)}
 }
 function pos(a,x=0,y=0,z=0){return [a.x+cos(a.h)*x+sin(a.h)*z,a.y+y+x*a.bank+z*a.slope,a.z-sin(a.h)*x+cos(a.h)*z]}
-let game, keys={}, cars=[], rocks=[], particles=[],marks=[], random, camera=0, best=0,fastest=0,free=false,scene='menu';
+let vehicle=0;
+let game, keys={}, cars=[], rocks=[], particles=[],marks=[], random, camera=2, best=0,fastest=0,free=false,scene='menu';
 const camNames=['Chase','Close chase','Cockpit','Hood','Bumper'];
 function newRun(){
  random=rng(722);
- game={x:2.15,s:0,v:0,side:0,yaw:0,wheel:0,steer:0,lean:0,drift:0,chain:0,points:0,multi:1,nitro:.74,boost:0,thrust:false,brake:false,gear:1,shift:0,time:32,elapsed:0,gate:0,shock:0,lock:0,crash:0,inv:0,streak:0,hit:0,notice:'',msg:0,warning:0,peak:0,passed:0,exhaust:0,fall:0};
+ game={x:2.15,s:0,v:0,side:0,yaw:0,rack:0,slip:0,slideHold:0,spin:0,kick:0,turn:0,handDown:false,combo:0,wheel:0,steer:0,lean:0,drift:0,chain:0,points:0,multi:1,nitro:.74,boost:0,thrust:false,brake:false,gear:1,shift:0,time:32,elapsed:0,gate:0,shock:0,lock:0,crash:0,inv:0,streak:0,hit:0,notice:'',msg:0,warning:0,peak:0,passed:0,exhaust:0,fall:0};
  cars=[];rocks=[];particles=[];marks=[];
  for(let i=0;i<95;i++){
   let slow=i%5===3;
-  cars.push({s:208+157*i+random()*62,x:slow?2.72:-2.6+(random()-.5)*.7,v:slow?17+random()*2:-16-random()*10,paint:i%6,fly:0,out:false,dir:slow?1:-1,passed:false});
+  cars.push({s:208+157*i+random()*62,x:slow?2.72:-2.6+(random()-.5)*.7,v:slow?17+random()*2:-16-random()*10,paint:i%6,model:(i+1)%2,fly:0,out:false,dir:slow?1:-1,passed:false});
  }
  for(const [s,x] of [[825,2.75],[1550,-2.6],[2330,3],[3140,2.3],[3860,-2.4],[4730,2.4],[5390,-2.8],[5760,2.6]]){
   rocks.push({s,x,land:x,t:-1,high:20,out:false})
@@ -51,6 +52,7 @@ function collision(side,severe,obj){
  const g=game;
  if(g.inv>0)return;
  sparks(g.s,g.x,severe);g.shock=1;g.hit++;g.inv=severe?2.5:1.05;g.lock=severe?.65:.14;
+ g.turn=g.kick=g.slideHold=g.slip=g.spin=g.combo=0;
  g.chain=0;g.multi=1;g.streak=0;g.drift=0;g.side=side*(severe?4:3.5);
  if(obj){obj.fly=1;obj.v=g.v*.39;obj.force=-side}
  if(severe){g.crash=1;g.impactSide=side;g.yaw=side*.5;g.v*=.29;notify('IMPACT  /  COMBO LOST',1.9)}
@@ -62,38 +64,86 @@ function sim(dt,input){
  g.elapsed+=dt;g.time-=dt;
  for(let k of ['lock','inv','msg','shift'])g[k]=max(0,g[k]-dt);
  g.shock=max(0,g.shock-dt*1.8);g.crash=max(0,g.crash-dt*.78);
- let a=at(g.s),steer=g.lock?0:input.steer,drifting=input.hand&&g.v>9&&abs(g.steer)>.16&&!g.lock;
- g.steer=relax(g.steer,steer,steer?9:13,dt);
- g.drift=relax(g.drift,drifting?1:0,drifting?7:4.6,dt);
+ let a=at(g.s),steer=g.lock?0:input.steer;
+ const gas=!!(input.gas||(input.boost&&g.nitro>.005&&g.v>3))&&!g.lock&&!input.brake;
+ g.steer=relax(g.steer,steer,steer?10.4:12,dt);
+ const k=g.steer,curve=clamp(a.k*71,-1,1);
+ const entry=input.hand&&g.v>9&&!input.brake&&!g.lock&&!g.crash;
+ // A short tap delivers an impulse. Rear grip then depends on load,
+ // throttle and countersteering instead of the button being held.
+ if(entry&&!g.handDown)g.kick=.20;
+ g.handDown=entry;
+ g.kick=max(0,g.kick-dt);
+ const catchSlide=g.turn*k<-.22;
+ const initiate=(entry||g.kick>0)&&abs(k)>.14&&!g.lock&&g.v>9&&!input.brake;
+ if(initiate&&(!g.turn||abs(g.slip)<.076||g.turn*k>.12)){
+  g.turn=Math.sign(k);
+  g.slideHold=.46;
+ }
+ const bend=g.turn*curve;
+ const power=gas&&bend>.15&&abs(g.slip)>.11&&!catchSlide&&g.turn*g.slip>0;
+ g.slideHold=max(0,g.slideHold-dt*(catchSlide?2.9:1));
+ if(!gas&&!entry)g.slideHold=min(g.slideHold,.125);
+ if(catchSlide&&abs(k)>.54&&g.spin*g.turn<0&&abs(g.slip)<.205)g.slideHold=0;
+ if(input.brake||g.lock||g.v<7||g.crash)g.slideHold=0;
+ const active=g.turn&&(g.slideHold>0||power)&&!g.lock&&g.v>7&&!g.crash;
+ let wanted=0;
+ if(active){
+  let balance=.153+.167*max(0,bend)+.131*max(0,k*g.turn);
+  balance+=gas?.058:0;
+  if(entry||g.kick>0)balance+=.094;
+  wanted=g.turn*clamp(balance*(vehicle?1.046:.983)*smooth(7,19,g.v),0,.604);
+  if(catchSlide)wanted*=1-smooth(.08,.73,abs(k));
+ }
+ // Damped angular motion. The slower sedan keeps a little more momentum.
+ const rate=catchSlide?14:active?(vehicle?9.55:10.8):input.brake?17:8.6;
+ g.spin+=((wanted-g.slip)*rate*rate-1.78*rate*g.spin)*dt;
+ g.slip=clamp(g.slip+dt*g.spin,-.63,.63);
+ if(!g.slideHold&&catchSlide&&abs(g.slip)<.205)g.turn=0;
+ if(abs(g.slip)<.018&&!active){g.slip=g.spin=g.turn=0}
+ g.drift=smooth(.032,.476,abs(g.slip));
  g.thrust=input.boost&&g.nitro>.005&&!g.lock&&!input.brake&&g.v>3;
  g.boost=relax(g.boost,g.thrust?1:0,9,dt);
  g.brake=input.brake||input.hand;
- let gas=input.gas||g.thrust;
- let force=(gas&&!g.lock?10.8:0)+g.boost*15.2-(input.brake?21:input.hand?(drifting?5:13):0)-1.25-.0029*g.v*g.v-9.8*a.slope;
+ const resistance=1.25+.0029*g.v*g.v+9.8*a.slope;
+ const drag=input.brake?21:input.hand?(g.turn?2.4:12):0;
+ let force=(gas?10.8:0)+g.boost*15.2-drag-resistance-(gas?1.62:4.1)*g.drift;
  if(g.v>55&&!g.thrust)force-=(g.v-55)*1.5;
  g.v=clamp(g.v+force*dt,0,75);
  let inertia=g.v*g.v*a.k;
- // Road-relative arcade steering. The chassis turns ahead of the velocity in a slide.
- let corner=clamp(inertia*.12,-7,7),grip=drifting?2.55:6.4;
- g.side=relax(g.side,(g.steer*(7.35-g.drift*.85)-corner)*min(1,g.v/12),grip,dt);
+ // Separate tyre slip from the path across the road. As the rear slides,
+ // the front axle keeps turning through the bend while steering trims the line.
+ let corner=clamp(inertia*.12,-7,7),grip=mix(6.4,3.5,g.drift);
+ let pull=g.turn*min(abs(corner),5.76)*smooth(.03,.46,bend)*.82;
+ let lateral=k*mix(7.35,3.32,g.drift)-corner+g.drift*pull;
+ let impulse=g.turn*g.kick*4.8;
+ g.side=relax(g.side,(lateral+impulse)*min(1,g.v/12),grip,dt);
  g.x+=g.side*dt;
  if(abs(g.x)>4.61){let sign=Math.sign(g.x);g.x=sign*4.6;if(!g.inv&&g.v>4)collision(-sign,false);else g.side=-sign*.5}
- g.yaw=relax(g.yaw,(g.steer*(.104+.54*g.drift)+clamp(a.k*3.2,-.12,.12)+g.side*.008)*min(1,g.v/10),8,dt);
- g.lean=relax(g.lean,clamp(inertia*.0017+g.steer*.031,-.075,.075),6,dt);
- let ds=dt*g.v*(1-.115*g.drift)/(1-a.k*g.x);g.s+=ds;g.wheel=(g.wheel+ds/.345)%(PI*2);g.peak=max(g.peak,g.v);
+ let pathYaw=atan2(g.side,max(19,g.v))+.036*k+clamp(a.k*2.66,-.073,.073);
+ g.yaw=relax(g.yaw,(pathYaw+g.slip)*min(1,g.v/10),13,dt);
+ g.rack=relax(g.rack,clamp(k*(.77-g.drift*.38)-g.slip*1.76,-1,1),15,dt);
+ g.lean=relax(g.lean,clamp(inertia*.00089+k*.021,-.042,.042),7,dt);
+ let ds=dt*g.v*(1-.036*g.drift)/(1-a.k*g.x);g.s+=ds;
+ g.wheel=(g.wheel+ds*(1+g.drift*.091)/(vehicle?.35:.394))%(PI*2);g.peak=max(g.peak,g.v);
  let gear=1+[51,91,133,174,214,248].filter(x=>g.v*3.6>x).length;
  if(gear>g.gear){g.shift=.116;sound('shift')}g.gear=gear;
- if(drifting&&g.inv<=0){
-  g.streak+=dt;g.multi=min(8,1+floor(g.streak/1.18));let gain=dt*g.v*5.8*g.multi;
-  g.chain+=gain;g.points+=gain;if(!g.thrust)g.nitro+=dt*.28;
- }
+ g.combo=max(0,g.combo-dt);
+ if(abs(g.slip)>.105&&g.v>9&&g.inv<=0){
+  g.combo=1.55;g.streak+=dt;g.multi=min(8,1+floor(g.streak/1.18));
+  const gain=dt*g.v*(2.1+9.9*abs(g.slip))*g.multi;
+  g.chain+=gain;g.points+=gain;if(!g.thrust)g.nitro+=dt*(.106+.20*g.drift);
+ }else if(!g.combo){g.streak=g.chain=0;g.multi=1}
  if(g.thrust)g.nitro-=dt*.195;
  g.nitro=clamp(g.nitro);
  if(g.drift>.2&&g.v>7&&!g.crash){
   g.exhaust-=dt;
-  if(g.exhaust<=0){g.exhaust=.038;for(let i of [-1,1]){
-   let x=g.x+i*.86*cos(g.yaw)-1.44*sin(g.yaw),z=g.s-1.44*cos(g.yaw)-i*.86*sin(g.yaw);
-   puff(z-.15,x,.27,0,i*.56+(random()-.5),.5+random(),.3);marks.push([z,x,g.elapsed]);
+  if(g.exhaust<=0){g.exhaust=mix(.053,.028,g.drift);for(let i of [-1,1]){
+   let arm=vehicle?1.33:1.41;
+   let x=g.x+i*.86*cos(g.yaw)-arm*sin(g.yaw),z=g.s-arm*cos(g.yaw)-i*.86*sin(g.yaw);
+   let q=at(z),vx=i*.55+(random()-.5)+g.side*.47-2.2*g.slip;
+   puff(z-.15,x,.18,0,vx*cos(q.h)-sin(q.h),.32+random()*.64,-vx*sin(q.h)-cos(q.h));
+   particles.at(-1).size*=.46+.56*g.drift;marks.push([z,x,g.elapsed]);
   }}
  }
  for(let c of cars){
@@ -133,3 +183,9 @@ function showroom(){
  game.s=2060
 }
 showroom();
+
+function revLevel(g){
+ const cuts=[0,0,51,91,133,174,214,248,273];
+ let f=clamp((g.v*3.6-cuts[g.gear])/(cuts[g.gear+1]-cuts[g.gear]));
+ return clamp(mix(g.gear===1?.11:.586,.974,f)+g.drift*.1-g.shift*.51)
+}

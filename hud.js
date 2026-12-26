@@ -68,6 +68,19 @@ function keysRow(x,y,w,d){
   start+=d*({Steer:56,'Gas / Brake':89,Drift:49,Nitro:52,Camera:70,Pause:52}[title])
  }
 }
+function carSelector(x,y,u){
+ ctx.save();ctx.translate(x,y);ctx.scale(u,u);
+ const active=hover==='vehicle';
+ rect(-134,-21,268,42,active?'#172435ee':'#040b13ba',21);
+ ctx.strokeStyle=active?hot:'#ffffff44';ctx.lineWidth=1;ctx.stroke();
+ for(let side of [-1,1]){
+  let dx=side*111;
+  line([[dx-side*4,-6],[dx+side*2,0],[dx-side*4,6]],snow,2.3)
+ }
+ label(modelNames[vehicle].toUpperCase(),0,0,14,snow,'center','UI',2.34);
+ ctx.restore();
+ hitbox('vehicle',x-u*138,y-u*24,u*276,u*48)
+}
 function front(){
  let W=gameW,H=gameH,port=W/H<.96,u=port?min(W/395,H/724):min(W/1250,H/705),x=port?W*.066:W*.061,y=port?H*.054:H*.061;
  if(port){grad(0,0,0,H,[[0,trans(.83)],[.39,trans(0)],[.6,trans(.02)],[.82,trans(.78)],[1,trans(.97)]])}
@@ -85,6 +98,7 @@ function front(){
   raceText('SUMMIT',x,H*.171,89*u);
   raceText('DRIFT',x,H*.261,89*u,hot);
   label('6.0 KM    /    12 GATES    /    TIME ATTACK',x+3*u,H*.33,10.9*u,snow,'left','UI',1.16*u);
+  carSelector(W*.5,H*.389,u);
   picks(W/2-56*u,H*.707,u);
   button('race',x,H*.752,W-2*x,56*u,'START RUN',true);
   button('free',x,H*.752+65*u,W-2*x,46*u,'PRACTICE');
@@ -105,7 +119,8 @@ function front(){
   if(!touch)keysRow(x,Y,W,u);
   else label('TOUCH CONTROLS',x,Y,13*u,mutewhite,'left','UI',1.87*u);
   label(paintNames[paint].toUpperCase(),W-x-151*u,Y,11.2*u,snow,'right','UI',1.81*u);
-  picks(W-x-128*u,Y,u)
+  picks(W-x-128*u,Y,u);
+  carSelector(W*.697,H-101*u,max(u,touch?.724:.63))
  }
 }
 function dialMap(x,y,r){
@@ -143,40 +158,59 @@ function controls(w,h,u){
   hitbox(id,x-gap*.43,y-gap*.43,s+gap*.86,hh+gap*.86)
  }
 }
+// The glass, instrument fascia, live display and wheel have independent depths.
+// Keep the instrument cluster clear of both touch pads on narrow displays.
 function cockpit(w,h){
- const g=game,x=w*(touch?.34:.395),y=h*1.026,r=min(w*.219,h*.293);
- let lip=h*.711;
- ctx.save();ctx.translate(0,lip);
- let dash=ctx.createLinearGradient(0,-h*.07,0,h*.32);
- for(let [at,col] of [[0,'#807a77'],[.135,'#494749'],[.208,'#252529'],[.267,'#11151c'],[.516,'#1c232b'],[.629,'#0e0e13'],[1,'#040508']])dash.addColorStop(at,col);
- ctx.beginPath();ctx.moveTo(0,h*.05);ctx.quadraticCurveTo(w*.32,-h*.094,w,h*.061);ctx.lineTo(w,h*.38);ctx.lineTo(0,h*.38);ctx.fillStyle=dash;ctx.fill();ctx.restore();
- for(let dir of [0,1]){
-  let s=dir?-1:1;line([[dir*w,0],[dir*w+s*w*.038,0],[dir*w+s*w*.137,h*.77],[dir*w,h*.87]],'#11131b',0,true)
+ const g=game,port=w/h<.96;
+ const sway=clamp(g.lean*104+g.side*.58,-11,11);
+ const bump=(g.v/52)*(sin(g.s*.446)*.74+sin(g.s*.827)*.4)+g.shock*5*sin(g.elapsed*53);
+ const sx=max(w*1.038,h*1.365)/1672,sy=min(h*.00103,sx);
+ const cy=port?min(.624*h,h-123-254*sy):.567*h;
+ const y=cy-518*sy+sy*(bump+g.boost*4-(g.brake?3:0));
+ const x=w*.5-sx*(port?787:836)+sway*sx;
+ let light=.5+.5*sin(g.s*.105+1.61*sin(g.s*.031));
+ grad(0,0,0,cy,[[0,'#0c354657'],[.28,'#17365012'],[.65,'#3078a002'],[1,'#c4d8e118']],0,0,w,cy);
+ if(y+940*sy<h)rect(0,y+938*sy,w,h-y-938*sy,'#080909');
+ ctx.drawImage(dashboardArt,x,y,sx*1672,sy*941);
+ const cx=x+787*sx;
+ const u=min(sx,sy*1.13,port?w/491:w);
+ ctx.save();ctx.translate(cx,y+703*sy);ctx.scale(u,sy);
+ const accent=vehicle?'#ff7047':'#57defd';
+ const rpm=revLevel(g);
+ const tint=ctx.createLinearGradient(0,-74,0,80);
+ tint.addColorStop(0,'#0a1118');tint.addColorStop(.6,'#121921');tint.addColorStop(1,'#04070d');
+ rect(-251,-68,502,146,tint,8);
+ for(let i=0;i<48;i++){
+  const on=i<round(rpm*48),red=i>=40;
+  rect(-176+i*7.35,-45,5.75,11,on?(red?'#ff4526':snow):(red?'#61211d':'#263038'));
  }
- rect(w*.216,h*.752,w*.57,h*.166,'#050813',14);
- rect(w*.205,h*.928,w*.72,2,hot);
- let f=r/200;
- for(let i=0;i<30;i++)rect(x+(i-15)*5*f,h*.793,3.4*f,10*f,i<(g.v%14)*2.09?(i>21?hot:aqua):'#343b49');
- raceText(round(g.v*3.6),x,h*.855,41*f,snow,'center');raceText(g.gear,x+r*.49,h*.855,32*f,aqua,'center');
- let points=[];
- for(let i=0;i<50;i++)points.push([w*.659+(at(g.s+i*3).h-cam.a.h)*w*.06,h*(.904-i*.00286)]);
- line(points,aqua,3);circle(w*.659,h*.9,5,hot);
- ctx.save();ctx.translate(x,y);ctx.rotate(g.steer*.92);
- let leather=ctx.createRadialGradient(0,0,r*.903,0,0,r*1.11);
- for(let [pos,col] of [[0,'#050609'],[.14,'#131416'],[.34,'#28272b'],[.67,'#1a1c21'],[.86,'#3e3c3c'],[1,'#090b0f']])leather.addColorStop(pos,col);
- circle(0,0,r,leather,r*.193);
- ctx.setLineDash([1.7*f,3.1*f]);circle(0,0,r*.95,'#96816e',.9*f);ctx.setLineDash([]);
- line([[-.055*r,-1.07*r],[.055*r,-1.07*r],[.055*r,-.91*r],[-.055*r,-.91*r]],hot,0,true);
- line([[-r,-.24*r],[r,-.24*r],[.36*r,.065*r],[0,r],[-.36*r,.065*r]],'#171921',0,true);
- circle(0,0,r*.445,'#303239');circle(0,0,r*.39,'#10131a');peak(-r*.19,-r*.16,r*.007);
- ctx.restore()
+ for(let i=0;i<=8;i++)label(i,-157+i*39.25,-56,12,i>6?'#fc4a2b':mutewhite,'center');
+ circle(-135,12,35,'#32414d',2);circle(-135,12,30,'#080c10');
+ raceText(g.gear,-135,11,49,accent,'center');
+ label('GEAR',-135,59,12,mutewhite,'center','UI',1.6);
+ raceText(round(g.v*3.6),0,6,88,snow,'center');
+ label('KM/H',0,51,15,snow,'center','UI',1.7);
+ label('NITRO',147,-12,13,accent,'center','UI',1.3);
+ raceText(round(g.nitro*100)+'%',147,17,40,snow,'center');
+ for(let j=0;j<10;j++)rect(91+11*j,45,9,8,g.nitro*10>j?accent:'#314454');
+ if(g.drift>.28)label('SLIP',-206,14,13,'#ff842c','center');
+ ctx.restore();
+ let diameter=846*min(sx,sy*1.07);
+ ctx.save();
+ ctx.translate(cx+sway*u*.78,y+513*sy+diameter*.494+(bump-2*g.boost)*u);
+ ctx.rotate(g.rack*.948);
+ ctx.drawImage(wheelArt,-diameter*.5,-diameter*.5,diameter,diameter);
+ ctx.restore();
+ // Soft changes in exposure as the car passes through tree shadows.
+ grad(0,cy,0,h,[[0,'rgba(0,7,15,0)'],[.32,'rgba(0,7,15,'+(.13*(1-light))+')'],[1,'rgba(0,5,9,.1)']],0,cy,w,h-cy);
 }
 function hud(){
  let w=gameW,h=gameH,g=game,port=w/h<.96,u=port?min(w/460,h/735):min(w/1100,h/610),m=24*u;
- if(camera===2&&!g.crash)cockpit(w,h);
+ const inside=camera===2&&!g.crash;
+ if(inside)cockpit(w,h);
  grad(0,0,0,h*.24,[[0,trans(.59)],[1,trans(0)]]);
- grad(0,h,0,h*.74,[[0,trans(.54)],[1,trans(0)]]);
- if(g.boost>.08){
+ if(!inside)grad(0,h,0,h*.74,[[0,trans(.54)],[1,trans(0)]]);
+ if(g.boost>.08&&!inside){
   let rd=rng(floor(g.elapsed*24));
   for(let i=0;i<46;i++){
    let a=rd()*PI*2,q=rd()*.34+.71,d=.03+rd()*.11*g.boost;
@@ -196,14 +230,16 @@ function hud(){
  icon('pause',w-m-d/2,m+d/2,d);icon('camera',w-m-d*1.77,m+d/2,d);
  let sx=port?w-m:w-m-d*2.89,sy=port?m+d+17*u:27*u;
  label('SCORE',sx,sy,10*u,mutewhite,'right','UI',1.6*u);raceText(floor(g.points).toLocaleString('en-US'),sx,sy+21*u,28*u,snow,'right');
- if(g.chain>0){
+ if(g.chain>0&&g.combo>0){
   let text=floor(g.chain).toLocaleString('en-US');
   raceText(text,w*.5-4*u,top+77*u,30*u,snow,'right');raceText('×'+g.multi,w*.5+5*u,top+77*u,30*u,'#ffbb41');
+  if(g.drift>.22)label(round(abs(g.slip)*180/PI)+'°',w*.5+59*u,top+78*u,13*u,snow);
   rect(w/2-49*u,top+96*u,98*u,2.8*u,trans(.5));rect(w/2-49*u,top+96*u,98*u*min(1,g.multi===8?1:g.streak/1.18%1),2.8*u,'#ffbb41');
  }
+ if(!inside){
  let x=touch?w*.5+73*u:w-m-5*u,y=touch?h-31*u-7:h-34*u;
  if(port&&!touch){x=w-m;y=h-56*u}
- let s=touch?.81*u:u; if(touch&&!port&&camera===2)x+=w*.045;
+ let s=touch?.81*u:u;
  if(touch&&port){y=h-max(123,145*u);x=w*.5+73*u}
  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
  raceText(round(g.v*3.6),-48,-54,86,snow,'right');
@@ -213,6 +249,7 @@ function hud(){
  label(round(g.nitro*100)+'%',-2,-6,10,snow,'right');
  rect(-170,6,170,6,trans(.72),1);rect(-170,6,170*g.nitro,6,aqua,1);
  ctx.restore();
+ }
  if(!touch&&camera!==2)label((g.s/1000).toFixed(2)+'   /   6.00 KM',m,h-m,11*u,snow,'left','UI',1.73*u);
  if(g.warning&&scene==='race'){
   let message='ROCKFALL    /    KEEP '+(g.warning>0?'LEFT':'RIGHT');
@@ -241,9 +278,9 @@ function overlay(){
   for(let [a,b] of [['W / ↑','Accelerate'],['S / ↓','Brake'],['A D / ← →','Steer'],['SPACE + STEER','Drift'],['SHIFT','Nitro'],['C    /    P','Camera    /    Pause']]){
    label(a,x-168*s,y+(-91+i*30)*s,14*s,aqua);label(b,x+168*s,y+(-91+i++*30)*s,15*s,snow,'right')
   }
-  text('Drift to charge nitro. Hits break your combo.',113);
-  text('On touchscreens, hold GAS and tap the arrows.',139);
-  text('Switch from GAS to DRIFT while turning.',161);
+  text('Tap drift as you turn. Use gas to hold the slide.',113);
+  text('Steer back to catch it. Hits break your combo.',139);
+  text('On touch, slide from DRIFT back to GAS.',161);
   btn('close',194,'GOT IT',true)
  }else if(p){
   panel('PAUSED',-203,66);text('GATE '+format(g.gate+1)+' / 12     •     '+floor(g.s)+' M'+(observedFps?'     •     '+observedFps+' FPS':''),-151,14);

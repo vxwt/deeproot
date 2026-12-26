@@ -27,7 +27,7 @@ precision highp int;
 in vec3 wp,clr,n,local;
 in vec2 tex;
 flat in int mat;
-uniform sampler2D sky,tree,stone,grain,reflection,signs,probeMap,canopy;
+uniform sampler2D sky,tree,stone,grain,reflection,signs,probeMap,canopy,gt,saloon,noses;
 uniform vec3 eye,tint;
 uniform float brake,boost;
 uniform vec2 resolution;
@@ -137,6 +137,61 @@ void main(){
   c=vec3(.886,.938,1.)*(glint+.102*(grit.x-.5))*(.71+.23*sun+.35*bright);
   c*=1.-.27*(1.-smoothstep(.006,.028,abs(fract(tex.x*.25)-.5)));
   c*=.77+.23*smoothstep(.0,.18,tex.y);
+ }else if(mat==29||mat==30){
+  // Paint at the base of the rear window, with vents, seam and lip.
+  float aft=mat==29?-local.z-1.21:-local.z-1.71;
+  vec3 env=envCol(reflect(dir,N),1.96);
+  float lit=shadeAt(wp);
+  c=mix(tint*(vec3(.602,.656,.746)+bright*lit*vec3(.39,.28,.17)),env,.36);
+  float edge=1.-smoothstep(.61,.71,abs(local.x));
+  if(mat==29){
+   float slot=(1.-smoothstep(.012,.022,abs(fract(aft*9.)-.5)*.111));
+   float mask=smoothstep(.122,.147,aft)*(1.-smoothstep(.69,.726,aft))*edge;
+   c=mix(c,vec3(.029,.036,.048)+env*.284,mask*.784);
+   c+=mask*(1.-slot)*smoothstep(.26,.39,fract(aft*9.))*.077;
+   c=mix(c,vec3(.04,.043,.052)+.12*env,mask*slot);
+   c*=1.-.34*smoothstep(.59,.73,abs(local.x));
+  }
+  float line=mat==29?.947:.59;
+  c=mix(c,vec3(.027,.031,.037)+.17*env,smoothstep(line-.012,line,aft)*edge);
+ }else if(mat==26){
+  float grooves=step(.12,fract(tex.y*5.));
+  float tread=step(.17,fract(12.*tex.x+abs(tex.y-.5)*2.));
+  c=vec3(.025,.028,.032)+vec3(.041,.04,.039)*grooves*tread;
+ }else if(mat>=20&&mat<=28){
+  // Orthographic maps carry small material details. Lighting, glass,
+  // reflections and clearcoat highlights respond to the world-space normal.
+  vec3 texel;
+  if(mat==24)texel=texture(noses,tex,-.28).rgb;
+  else if(mat==20||mat==22||mat==27)texel=texture(gt,tex,-.28).rgb;
+  else texel=texture(saloon,tex,-.28).rgb;
+  float light=bounce?.4:shadeAt(wp);
+  float ao=smoothstep(.017,.49,local.y);
+  float a=abs(local.x);
+  vec3 specular=envCol(reflect(dir,N),1.47);
+  float incidence=1.-saturate(abs(dot(N,dir)));
+  float fres=incidence*incidence*incidence;
+  float luma=dot(texel,vec3(.27,.6,.13));
+  if(mat>=27){
+   c=texel*(vec3(.73,.784,.855)+bright*light*vec3(.8,.66,.4))+specular*luma*.184;
+  }else{
+   bool rear=mat<22;
+   bool side=mat==22||mat==23;
+   bool plate=rear&&a<(mat==20?.295:.194)&&local.y>.27&&local.y<.545;
+   float saturation=max(max(texel.r,texel.b),texel.g)-min(min(texel.r,texel.g),texel.b);
+   float paintMask=(plate?0.:smoothstep(.139,.369,luma)*(1.-smoothstep(.13,.33,saturation)));
+   float lightMask=smoothstep(.072,.36,texel.r-max(texel.g,texel.b));
+   if(side&&local.y>(mat==22?.88:.89)&&luma<.26)paintMask*=.15;
+   if(mat==24&&luma>.68)paintMask*=1.-smoothstep(.68,.876,luma);
+   float clear=smoothstep(.39,.94,luma);
+   vec3 base=texel*mix(vec3(1.),tint,paintMask*(1.-clear*clear*.34));
+   vec3 diffuse=vec3(.766,.831,.915)+bright*light*vec3(.439,.324,.196)+.097*light;
+   float spec=(.083+.296*fres)*smoothstep(.03,.26,luma)+.053*paintMask;
+   c=base*diffuse*(.787+.213*ao)+spec*(specular-vec3(.065,.065,.064));
+   if(side)c+=specular*(.105+.221*fres)*smoothstep(.815,1.015,local.y);
+   c=mix(c,texel*(1.09+.61*brake),lightMask);
+   if(mat==24)c+=smoothstep(.83,.97,luma)*vec3(.31,.32,.35);
+  }
  }else if(mat==9){
   float illuminated=(bounce?.47:shadeAt(wp));
   c=clr*(vec3(.41,.5,.62)+illuminated*bright*vec3(.79,.64,.42)+max(N.y,0.)*.217);
@@ -152,28 +207,18 @@ void main(){
   if(mat==7){
    float rim=smoothstep(.518,.69,abs(local.x));
    float strips=smoothstep(.925,.997,cos(local.y*157.+local.z*4.));
-   c=vec3(.012,.024,.035)+env*vec3(.79,.835,.88)*(.461+.399*fresnel)*(.99-rim*.183);
+   c=vec3(.007,.014,.022)+env*vec3(.71,.781,.852)*(.503+.398*fresnel)*(.99-rim*.183);
+   c*=.46+.54*smoothstep(.0,.049,.668-abs(local.x));
+   c*=.63+.37*smoothstep(.02,.08,abs(local.z+.656));
    c+=.012*strips+vec3(.014,.018,.022);
   }else{
    vec3 paint=mat==5?tint:clr;
-   float coating=mat==5?.184:.321;
+   float coating=mat==5?.298:.321;
    float worldUp=saturate(.46+.54*N.y);
-   vec3 diffuse=paint*(skyLight*(.524+.51*worldUp)+bright*lit*vec3(.531,.383,.23)+.082*lit);
+   vec3 diffuse=paint*(skyLight*(.412+.421*worldUp)+bright*lit*vec3(.531,.383,.23)+.082*lit);
    vec3 reflectedLight=env*(.92+.5*worldUp);
    c=mix(diffuse,reflectedLight,saturate(coating+.57*fresnel));
    c+=smoothstep(.51,.91,env.r)*vec3(.166,.132,.099);
-   if(mat==5){
-    float gap=1.-smoothstep(.0008,.0047,abs(abs(local.z+.049)-.827));
-    c*=1.-gap*.49*smoothstep(.961,1.01,abs(local.x))*(1.-smoothstep(.766,.86,local.y));
-    float wing=smoothstep(.655,.86,local.y)*(1.-smoothstep(-2.08,-1.77,local.z));
-    c*=1.-.127*wing;
-   }
-   if(mat==5){
-    float shoulder=smoothstep(.804,.987,abs(local.x))*(1.-smoothstep(.035,.17,abs(local.y-.794)));
-    c+=vec3(.102,.11,.113)*shoulder;
-    float recess=1.-smoothstep(.26,.385,abs(local.x));
-    c*=1.-.31*recess*(1.-smoothstep(.047,.106,abs(local.y-.429)))*(1.-smoothstep(-2.3,-2.11,local.z));
-   }
    c*=.726+.274*ao;
   }
  }else if(mat==10){
@@ -257,7 +302,7 @@ class Mesh{
   gl.drawArrays(gl.TRIANGLES,0,count)
  }
 }
-let nativeVAOs=false,speedTex,speedMesh,spareTex,gl,U={},target,mirrorTex,depth,skyMesh,world=[],carBody,bonnet,rim,plainCar,stoneMesh,fxMesh,shadowMesh,smokeMesh,shineMesh,program;
+let nativeVAOs=false,speedTex,speedMesh,spareTex,gl,U={},target,mirrorTex,depth,skyMesh,world=[],bonnet,stoneMesh,fxMesh,shadowMesh,smokeMesh,shineMesh,program;
 function programGL(){
  function shader(type,code){
   let s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);
@@ -328,12 +373,17 @@ function canopyMap(pines){
  let soft=makeCanvas(512),s=soft.getContext('2d');s.filter='blur(1.6px)';s.drawImage(c,0,0,512,512);return soft
 }
 
+let dashboardArt,wheelArt;
 function initGL(images){
+ dashboardArt=images[3];wheelArt=images[4];
  programGL();
  nativeVAOs=typeof gl.createVertexArray==="function"&&typeof gl.isVertexArray==="function";
  spareTex=texture('sky',0,images[0],gl.MIRRORED_REPEAT);texture('tree',1,images[1],gl.CLAMP_TO_EDGE);texture('stone',2,images[2]);texture('grain',3,noiseImg());texture('signs',5,signAtlas(),gl.CLAMP_TO_EDGE);
  texture('probeMap',6,reflectionProbe(images[0],images[1]),gl.MIRRORED_REPEAT);
  texture('canopy',7,canopyMap(images[1]));
+ texture('gt',8,images[5],gl.CLAMP_TO_EDGE);
+ texture('saloon',9,images[6],gl.CLAMP_TO_EDGE);
+ texture('noses',10,images[7],gl.CLAMP_TO_EDGE);
  gl.uniform1i(gl.getUniformLocation(program,'reflection'),4);
  target=gl.createFramebuffer();mirrorTex=gl.createTexture();depth=gl.createRenderbuffer();
  skyMesh=new Mesh();skyMesh.tri([-1,-1,0],[3,-1,0],[-1,3,0],white,99);skyMesh.upload();

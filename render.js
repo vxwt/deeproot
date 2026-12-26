@@ -1,7 +1,7 @@
 let cam,carPos,carMat,gameW,gameH,menuClock=0,paint=0,fovMode=0;
 const fovSteps=[0,10,20,-5];
-const liveries=[[1.04,1.034,1.015],[1.1,.245,.047],[.082,.43,1.13],[.166,.192,.231]];
-const paintNames=['Glacier white','Lava orange','Rally blue','Graphite'];
+const liveries=[[1.03,1.018,.986],[1.38,.349,.064],[.082,.421,1.43],[.224,.274,.318]];
+const paintNames=['Titanium silver','Lava orange','Rally blue','Graphite'];
 const trafficColors=[[1.2,.195,.047],[.28,.395,.532],[.96,.978,.925],[.132,.142,.17],[.56,.061,.052],[.995,.658,.097]];
 function viewPoint(w,h){
  let g=game, a=at(g.s),ratio=w/h,isMenu=scene==='menu',portrait=ratio<.96;
@@ -21,14 +21,14 @@ function viewPoint(w,h){
  }else if(camera<2||g.crash>.01){
   let near=camera===1&&!g.crash,back=(near?5.85:7.15)+(.96-width)*2+speed*.32;
   let guide=at(g.s-back),forward=at(g.s+(near?5:9));
-  eye=pos(guide,g.x*.91-g.yaw*1.03,(near?1.66:2.45)+speed*.24+tilt*4);
-  target=pos(forward,g.x*.91+g.yaw*1.61,(near?.47:.135)+speed*.17);
+  eye=pos(guide,g.x*.91-g.yaw*.81,(near?1.66:2.45)+speed*.24+tilt*4);
+  target=pos(forward,g.x*.91+g.yaw*1.194,(near?.47:.135)+speed*.17);
   fov=(near?56:51)+speed*3.8+g.boost*10+(1-width)*23;
  }else{
   let rot=basis(a.h+g.yaw*.44,a.slope,a.bank*.68),fp=camera===2;
-  eye=add(car,transform(rot,fp?[-.382,1.214,.028]:camera===3?[0,1.207,.09]:[0,.684,2.32]));
-  target=add(eye,transform(rot,[0,fp?-1.43:.171,15]));
-  fov=(fp?72:63)+speed*4+g.boost*10+(1-width)*18;roll=a.bank*.81;
+  eye=add(car,transform(rot,fp?[-.382+g.lean*.86,vehicle?1.229:1.176,.028]:camera===3?[0,1.207,.09]:[0,.684,2.32]));
+  target=add(eye,transform(rot,[0,fp?-1.75:.171,15]));
+  fov=(fp?65:63)+speed*4+g.boost*(fp?5:10)+(1-width)*18;roll=a.bank*.81+g.lean*.45;
  }
  if(g.crash>.001&&!isMenu){
   let t=sin(g.crash*PI),side=g.impactSide||1;
@@ -53,8 +53,9 @@ function sprite(mesh,p,w,h,col,k=11){
  mesh.quad(add(sub(p,right),hi),sub(sub(p,right),hi),sub(add(p,right),hi),add(add(p,right),hi),col,k)
 }
 function glowCar(p,m,g){
+ const end=-coachwork[vehicle].length/2;
  for(let side of [-1,1]){
-  let l=add(p,transform(m,[side*.644,.677,-2.415]));
+  let l=add(p,transform(m,[side*.616,vehicle?.761:.755,end-.044]));
   sprite(shineMesh,l,g.brake?1.09:.92,g.brake?.57:.353,g.brake?[1.21,.146,.046]:[.61,.042,.011]);
   sprite(shineMesh,add(p,transform(m,[side*.654,.055,-2.786])),.67,.28,g.brake?[.63,.058,.027]:[.22,.024,.013]);
   const lens=(x,z)=>add(p,transform(m,[side*.652+x,.069,z]));
@@ -62,7 +63,7 @@ function glowCar(p,m,g){
   if(g.thrust||g.shift>.035){
    for(let j=0;j<6;j++){
     let length=(g.thrust?1.15:.38)*(.83+sin(g.elapsed*105)*.16);
-    let plume=add(p,transform(m,[side*.565,.201,-2.447-length*j*.126]));
+    let plume=add(p,transform(m,[side*(vehicle?.671:.62),vehicle?.161:.215,end-.11-length*j*.126]));
     let size=(1-j*.092)*(g.thrust?.316:.208);
     sprite(shineMesh,plume,size,size,g.thrust?[.067,.34,1.49]:[1.42,.33,.038])
    }
@@ -72,6 +73,15 @@ function glowCar(p,m,g){
 function shadow(s,x,w=1.44,len=2.913,alpha=.85){
  let a=at(s);
  shadowMesh.quad(pos(a,x-w,.047,len),pos(a,x-w,.047,-len),pos(a,x+w,.047,-len),pos(a,x+w,.047,len),[alpha,0,0],10)
+}
+// Moving wheels are separate meshes only for the player and nearby traffic.
+function drawWheels(type,p,m,travel,steering=0){
+ const model=coachwork[type];
+ for(let side of [-1,1])for(let z of model.z){
+  let axes=basis(z>0?steering*.25:0,-travel,0),rot=[];
+  for(let i=0;i<9;i+=3)rot.push(...transform(m,axes.slice(i,i+3)));
+  fleet[type].wheel.draw(add(p,transform(m,[side*model.track,model.r,z])),rot)
+ }
 }
 function draw3d(w,h){
  const g=game,{view,eye,scale,a,isMenu}=viewPoint(w,h);
@@ -93,7 +103,10 @@ function draw3d(w,h){
    let dist=c.s-g.s;
    if(c.out||dist<-9||dist>(mirror?99:237)||isMenu)continue;
    let k=at(c.s),p=pos(k,c.x,c.fly?sin(c.fly*PI)*4:0),m=basis(k.h+(c.dir===1?0:PI)+c.fly*7,k.slope*c.dir+3.8*c.fly,k.bank*c.dir+c.fly*5.9);
-   plainCar.draw(p,m,trafficColors[c.paint]);
+   let type=c.model;
+   const near=!mirror&&quality!==1&&dist<23;
+   (near?fleet[type].body:fleet[type].lite).draw(p,m,trafficColors[c.paint]);
+   if(near)drawWheels(type,p,m,c.s*c.dir/coachwork[type].r);
    if(!mirror){
     if(!c.fly)shadow(c.s,c.x);
     else if(c.fly>.58){
@@ -101,7 +114,7 @@ function draw3d(w,h){
      sprite(shineMesh,p,2.2+k,2.8+k,[1.7,.38,.06]);
      sprite(shineMesh,add(p,[0,-.34,-.39]),3.4+k,1.9+k,[1.46,.72,.14])
     }
-    if(c.dir<0)for(let sign of [-1,1])sprite(shineMesh,add(p,transform(m,[sign*.72,.6,2.47])),2,1.21,[.86,.761,.53])
+    if(c.dir<0&&!c.fly)for(let sign of [-1,1])sprite(shineMesh,add(p,transform(m,[sign*.69,.596,2.417])),1.52,.814,[.685,.642,.562])
    }
   }
   for(let b of rocks){
@@ -109,23 +122,21 @@ function draw3d(w,h){
    let k=at(b.s);stoneMesh.draw(pos(k,b.x,b.high+.781),basis(min(b.t,2.48)*3,b.x*1.9,.2));
    if(!mirror)shadow(b.s,b.x,1.5,1.55,clamp(1-b.high*.1,.19,.85));
   }
-  if((camera===2||camera===3)&&!mirror&&!g.crash&&!isMenu){
+  if(camera===3&&!mirror&&!g.crash&&!isMenu){
    const attitude=basis(a.h+g.yaw*.44,a.slope,a.bank*.68);
    bonnet.draw(carPos,attitude,liveries[paint])
   }
   if(camera<2||isMenu||g.crash){
-   (mirror?plainCar:carBody).draw(carPos,carMat,liveries[paint]);
-   if(!mirror)for(let side of [-1,1])for(let z of [-1.438,1.438]){
-    let spin=basis(z>0?g.steer*.285:0,-g.wheel,0);
-    let r=[];
-    for(let i=0;i<9;i+=3)r.push(...transform(carMat,spin.slice(i,i+3)));
-    rim.draw(add(carPos,transform(carMat,[side*.903,.352,z])),r)
-   }
+   const auto=fleet[vehicle],model=coachwork[vehicle];
+   (mirror?auto.lite:auto.body).draw(carPos,carMat,liveries[paint]);
+   if(!mirror)drawWheels(vehicle,carPos,carMat,g.wheel,g.rack);
    if(!mirror){
-    const m=basis(a.h+g.yaw,a.slope,a.bank),p=pos(a,g.x,.033);
+    const m=basis(a.h+g.yaw,a.slope,a.bank),p=pos(a,g.x,.031);
     const q=(x,y,z)=>add(p,transform(m,[x,y,z]));
     shadowMesh.quad(q(-1.33,0,2.76),q(-1.33,0,-2.76),q(1.33,0,-2.76),q(1.33,0,2.76),[.86,0,0],10);
     shadowMesh.quad(q(-2.23,0,2.44),q(-2.23,0,-2.9),q(1.14,0,-2.9),q(1.14,0,2.44),[.36,0,0],10);
+    for(let x of [-model.track,model.track])for(let z of model.z)
+     shadowMesh.quad(q(x-.29,0,z+.48),q(x-.29,0,z-.48),q(x+.29,0,z-.48),q(x+.29,0,z+.48),[.79,0,0],10);
     glowCar(carPos,carMat,g)
    }
   }

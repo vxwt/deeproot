@@ -7,13 +7,13 @@ let ready=false,dtBank=0,lastFrame=0,lastScene=-1000,autoScale=1,frameTimes=[],g
 let imgs=[],recovering=false;
 let frameSum=0,frameCount=0;
 function save(){
- try{localStorage.setItem(localKey,JSON.stringify({best,fastest,paint,quality,muted,fovMode}))}catch(e){}
+ try{localStorage.setItem(localKey,JSON.stringify({best,fastest,paint,vehicle,camera,quality,muted,fovMode}))}catch(e){}
 }
 function restore(){
  try{
   let data=JSON.parse(localStorage.getItem(localKey))||{};
   best=clamp(+data.best||0,0,1e9);fastest=clamp(+data.fastest||0,0,1000);
-  fovMode=clamp(data.fovMode|0,0,3);paint=clamp(data.paint|0,0,3);quality=clamp(data.quality|0,0,2);muted=!!data.muted;
+  camera=Number.isInteger(data.camera)?clamp(data.camera,0,4):2;vehicle=clamp(data.vehicle|0,0,1);fovMode=clamp(data.fovMode|0,0,3);paint=clamp(data.paint|0,0,3);quality=clamp(data.quality|0,0,2);muted=!!data.muted;
  }catch(e){}
 }
 restore();
@@ -68,13 +68,14 @@ function doAction(id){
  switch(id){
   case 'race':case 'free':startRace(id==='free');break;
   case 'retry':startRace(free);break;
-  case 'home':release();scene='menu';showroom();free=false;camera=0;count=0;break;
+  case 'home':release();scene='menu';showroom();free=false;count=0;break;
   case 'help':help=true;break;
+  case 'vehicle':if(scene==='menu'){vehicle=1-vehicle;save()}break;
   case 'mute':muted=!muted;if(!muted)audioOn();if(ac)master.gain.setTargetAtTime(muted?0:.48,ac.currentTime,.02);save();break;
   case 'full':if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{});break;
   case 'pause':if(scene!=='pause'){pauseRun();break}
   case 'resume':scene=prePause==='count'?'count':'race';lastFrame=0;dtBank=0;break;
-  case 'camera':if(scene==='race'||scene==='count'){camera=(camera+1)%camNames.length;viewHint=1.234}break;
+  case 'camera':if(scene==='race'||scene==='count'){camera=(camera+1)%camNames.length;viewHint=1.234;save()}break;
   case 'fov':fovMode=(fovMode+1)%fovSteps.length;save();break;
   case 'quality':quality=(quality+1)%3;autoScale=1;frameTimes=[];throttleResize();save();break;
   default:if(id.startsWith('paint')){paint=+id.slice(5);save()}
@@ -107,13 +108,14 @@ display.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
  if(!ready||e.altKey||e.ctrlKey||e.metaKey)return;
  let k=e.code;
- if(bind[k]||['KeyP','Enter','Escape','KeyC','KeyM','KeyR','KeyF','KeyH','KeyV'].includes(k))e.preventDefault();
+ if(bind[k]||['KeyP','Enter','Escape','KeyC','KeyM','KeyR','KeyF','KeyH','KeyV','KeyX'].includes(k))e.preventDefault();
  if(e.repeat)return;
  keys[k]=true;
  if(help){if(['Escape','Enter','KeyH'].includes(k))doAction('close');return}
  if(k==='KeyM')doAction('mute');
  else if(k==='KeyF'&&canFull)doAction('full');
  else if(k==='KeyV'&&scene!=='menu'&&scene!=='end')doAction('fov');
+ else if(k==='KeyX'&&scene==='menu')doAction('vehicle');
  else if(k==='KeyC')doAction('camera');
  else if(k==='KeyP'||k==='Escape')doAction('pause');
  else if(k==='KeyH'&&(scene==='menu'||scene==='pause'))doAction('help');

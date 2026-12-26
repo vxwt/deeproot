@@ -1,106 +1,228 @@
-function buildCar(){
- const carbon=[.048,.052,.068],alum=[.7,.72,.76],dark=[.018,.02,.028];
- const rows=[
- // length, half width, shoulder height, belt width, roof height, roof half width
- [-2.29,.81,.73,.735,.82,.675],[-2.245,.928,.79,.809,.86,.73],[-2.125,1,.817,.89,.9,.76],
- [-1.85,1.025,.83,.915,.925,.772],[-1.42,1.048,.882,.928,1.064,.736],
- [-.94,1.025,.881,.883,1.269,.697],[-.64,.986,.854,.878,1.357,.661],[-.25,.976,.852,.872,1.39,.669],
- [.14,.982,.846,.867,1.375,.667],[.34,.99,.84,.857,1.332,.671],[.92,1.01,.817,.896,.963,.769],
- [1.17,1.032,.821,.89,.91,.79],[1.52,1.034,.803,.889,.87,.773],[1.97,.987,.74,.861,.81,.752],
- [2.22,.93,.664,.845,.73,.711],[2.33,.808,.633,.765,.682,.701]];
- function ring(z,w,y,v,h,u){
-  let arch=Math.sqrt(max(0,.405**2-(abs(z)-1.438)**2)),sill=arch?.34+arch:.145;
-  let d=max(0,h-y);
-  return [[.0,.142,z],[w*.91,.135,z],[w*.982,sill,z],[w,sill+(y-sill)*.45,z],[w*1.001,y-.05,z],[w*.977,y,z],[v,y+.017,z],[v-.024,y+d*.16,z],[u+.057,h-.059,z],[u,h-.028,z],[u*.93,h-.009,z],[u*.72,h+.011,z],[u*.384,h+.024,z],[0,h+.029,z]];
+// Station coordinates follow the body elevations in the two material sheets.
+// A cross section has a sill, door, fender, glasshouse and curved roof.
+// Coordinates in the simulation are metres with +Z towards the nose.
+const fleet=[];
+const modelNames=['Veloce 86','Kairo XR'];
+const coachwork=[
+ {
+  length:4.48,scale: .00365, floor:1193,x0:18, x1:1244,
+  axles:[245,980],wheelY:1085,radius:108,track:.884,
+  tail:[627,699,558],nose:[627,564,466],backGlass:[305,473],frontGlass:[743,860],
+  // side image x, waist, crown, half beam, crown half width
+  form:[
+   [18,956,949,.981,.838],[65,958,950,1.002,.82],[132,945,936,1.026,.799],
+   [192,934,921,1.043,.774],[245,931,908,1.052,.748],[305,934,893,1.044,.721],
+   [364,942,879,1.012,.69],[415,947,868,.994,.649],[473,950,858,.981,.63],
+   [563,952,851,.968,.627],[654,955,854,.966,.628],[703,957,866,.972,.65],
+   [743,958,886,.978,.665],[804,958,921,.997,.708],[860,959,950,1.011,.755],
+   [927,952,944,1.026,.77],[980,950,943,1.028,.779],[1045,957,954,1.016,.76],
+   [1113,982,977,.991,.74],[1177,1020,1012,.972,.73],[1244,1060,1054,.96,.732]
+  ]
+ },{
+  length:4.76,scale:.00398,floor:1232,x0:32,x1:1229,
+  axles:[296,1004],wheelY:1144,radius:88,track:.856,
+  tail:[627,813,538],nose:[627,1224,459],backGlass:[203,407],frontGlass:[683,873],
+  form:[
+   [32,1006,985,.951,.765],[96,1004,985,.968,.78],[203,1000,978,.976,.791],
+   [257,998,950,.987,.759],[296,999,927,1.002,.714],[370,999,893,.995,.642],
+   [407,1000,883,.978,.591],[490,1001,879,.968,.585],[596,1001,879,.967,.585],
+   [657,1002,883,.97,.599],[683,1003,891,.971,.615],[747,1004,927,.975,.672],
+   [814,1005,970,.984,.737],[873,1009,997,.996,.76],[955,1012,1003,1.007,.781],
+   [1004,1016,1007,1.01,.783],[1080,1025,1017,1.003,.777],[1152,1045,1038,.986,.767],
+   [1229,1070,1055,.956,.753]
+  ]
  }
- function half(mesh,side,cheap){
-  // Cubic interpolation avoids flat bands in the reflected landscape.
-  const slices=cheap?rows:rows.flatMap((row,j)=>{
-   if(!j)return [row];
-   let a=rows[j-1],b=row,lo=rows[max(0,j-2)],hi=rows[min(j+1,rows.length-1)];
-   let dz=b[0]-a[0],count=Math.ceil(dz/.075);
-   return Array.from({length:count},(_,i)=>{
-    let t=(i+1)/count;
-    return b.map((v,k)=>mix(a[k],v,ease(t))+dz*t*(1-t)*((1-t)*(v-lo[k])/(b[0]-lo[0])-t*(hi[k]-a[k])/(hi[0]-a[0])))
-   })
-  });
-  let sections=slices.map(r=>ring(...r).map(([x,y,z])=>[x*side,y,z]));
-  let normal=(j,i)=>{
-   let l=sections[j],u=sub(l[min(l.length-1,i+1)],l[max(0,i-1)]),v=sub(sections[min(sections.length-1,j+1)][i],sections[max(j-1,0)][i]);
-   let n=mul(norm(cross(u,v)),side);if(i===l.length-1)n[0]=0;return norm(n);
-  }
-  for(let j=0;j<sections.length-1;j++)for(let i=0;i<sections[0].length-1;i++){
-   let a=sections[j],b=sections[j+1],z=(a[0][2]+b[0][2])/2;
-   let mat=5,c=white;
-   if(i<=1){mat=9;c=carbon}
-   if((i===7&&z>-.94&&z<.92)||(i>=9&&((z>-1.85&&z<-.64)||(z>.34&&z<.92))))mat=7;
-   if(i>=9&&z>-.64&&z<.34){mat=6;c=carbon}
-   if(i===1&&abs(abs(z)-1.438)<.408){mat=9;c=dark}
-   mesh.quad(a[i],a[i+1],b[i+1],b[i],c,mat,0,0,1,1,[normal(j,i),normal(j,i+1),normal(j+1,i+1),normal(j+1,i)]);
-  }
-  if(!cheap){
-   for(let i=0;i<sections.length-1;i++){
-    let a=sections[i],b=sections[i+1],z=(a[0][2]+b[0][2])/2;
-    if(z<-.94||z>.92)continue;
-    const atPoint=(section,k,delta)=>add(section[k],[side*.004,delta,0]);
-    for(let k of [7,8]){
-     let d=k===7?.016:-.023;
-     mesh.quad(atPoint(a,k,0),atPoint(b,k,0),atPoint(b,k,d),atPoint(a,k,d),carbon,6,0,0,1,1,[side,0,0])
+];
+function buildCar(){
+ fleet.length=0;
+ for(const [v,c] of coachwork.entries()){
+  const z=u=>(u-c.x0)*c.length/(c.x1-c.x0)-c.length*.5;
+  c.z=c.axles.map(z);c.r=c.radius*c.scale;
+  let body=new Mesh(),lite=new Mesh(),wheel=new Mesh();
+  function loft(mesh,coarse){
+   let stations=[];
+   c.form.forEach((b,i)=>{
+    if(!i)return stations.push(b);
+    let a=c.form[i-1],left=c.form[max(0,i-2)],right=c.form[min(c.form.length-1,i+1)];
+    let dx=b[0]-a[0],steps=coarse?1:Math.ceil(dx/20);
+    for(let j=1;j<=steps;j++){
+     let t=j/steps;
+     stations.push(a.map((u,k)=>mix(u,b[k],ease(t))+dx*t*(1-t)*
+       ((1-t)*(b[k]-left[k])/(b[0]-left[0])-t*(right[k]-u)/(right[0]-a[0]))))
+    }
+   });
+   function section([u,waist,top,w,roof],s){
+    let y=(c.floor-waist)*c.scale,peak=(c.floor-top)*c.scale;
+    const ax=min(...c.axles.map(x=>abs(z(x)-z(u))));
+    let arch=smooth(c.r+.22,c.r-.05,ax);
+    let extent=c.r+.025;
+    let base=ax<extent?c.r+sqrt(max(0,extent**2-ax**2)):.103;
+    base=min(base,y-.037);
+    let hh=peak-y,start=z(u);
+    const rear=smooth(c.x0+178,c.x0,u),front=smooth(c.x1-177,c.x1,u);
+    const point=(x,h)=>[s*x,h,start+rear*tailDepth(x,h,v)-front*noseDepth(x,h,v)];
+    
+    let beam=w-.093;
+    let t=smooth(.035,.236,hh);
+    // Keep the wheel arches open and roll the fender into the upper surfaces.
+    return [
+     point(w-.035,base),point(w-.028,mix(base,y,.13)),point(w-.028-.025*(1-arch),mix(base,y,.49)),
+     point(w-.013,mix(base,y,.79)),point(w-.003,y-.028),point(w-.022,y),
+     point(beam,mix(y,peak,.07)+.008),
+     point(beam-.034,mix(y,peak,.099)+.007),
+     point(mix(beam-.036,roof+.047,t),mix(y,peak,.86)-.008),
+     point(roof,peak-.023*t-.009),point(roof*.895,peak-.007),point(roof*.704,peak-.001),
+     point(roof*.376,peak+.005),point(0,peak+.009)
+    ]
+   }
+   for(let s of [-1,1]){
+    let strips=stations.map(row=>section(row,s));
+    function normal(j,i){
+     let a=strips[j],u=sub(a[min(13,i+1)],a[max(0,i-1)]),
+      d=sub(strips[min(strips.length-1,j+1)][i],strips[max(0,j-1)][i]);
+     let N=mul(norm(cross(u,d)),s);
+     if(i===13)N[0]=0;
+     return norm(N)
+    }
+    for(let j=0;j<strips.length-1;j++){
+     let a=strips[j],b=strips[j+1],x=(stations[j][0]+stations[j+1][0])/2;
+     let rear=x>=c.backGlass[0]&&x<c.backGlass[1],front=x>=c.frontGlass[0]&&x<c.frontGlass[1];
+     for(let i=0;i<13;i++){
+      const side=i<=8,glazing=i>=9&&(rear||front);
+      let k=5;
+      if(side)k=22+v;
+      else if(glazing)k=7;
+      else if(x<c.backGlass[0])k=29+v;
+      else if(v&&x<c.frontGlass[0])k=6;
+      let col=k===6?[.042,.047,.056]:white;
+      let A=a[i],B=a[i+1],C=b[i+1],D=b[i];
+      let N=[normal(j,i),normal(j,i+1),normal(j+1,i+1),normal(j+1,i)];
+      const uv=p=>[(c.x0+(p[2]+c.length*.5)*(c.x1-c.x0)/c.length)/1254,(c.floor-p[1]/c.scale)/1254];
+      mesh.tri(A,B,C,col,k,[uv(A),uv(B),uv(C)],[N[0],N[1],N[2]]);
+      mesh.tri(A,C,D,col,k,[uv(A),uv(C),uv(D)],[N[0],N[2],N[3]]);
+     }
+     let aa=a[0],bb=b[0];
+     mesh.quad(aa,bb,[bb[0]*.78,.109,bb[2]],[aa[0]*.78,.109,aa[2]],[.023,.023,.029],9)
+    }
+    // Close both ends with curved bumpers. The same edge points are shared by
+    // the doors, quarter panels, and the end caps.
+    for(let front of [false,true]){
+     let end=front?strips.at(-1):strips[0];
+     endCap(mesh,c,v,s,front,end,coarse);
+    }
+    if(!coarse){
+     // Machined exhaust surround and recessed outlet on the curved bumper.
+     let cy=v?.182:.211,mid=s*(v?.672:.622),out=-c.length/2+(v?.014:.046);
+     let radius=v?.075:.078;
+     for(let l=0;l<24;l++){
+      let pipe=(j,r,d)=>[mid+r*cos(j*PI/12),cy+r*sin(j*PI/12),out+d];
+      let normPipe=j=>norm([cos(j*PI/12),sin(j*PI/12),-.64]);
+      let normals=[normPipe(l),normPipe(l+1),normPipe(l+1),normPipe(l)];
+      mesh.quad(pipe(l,radius,0),pipe(l+1,radius,0),pipe(l+1,radius,.148),pipe(l,radius,.148),[.12,.124,.13],6,0,0,1,1,normals);
+      mesh.quad(pipe(l,radius,0),pipe(l+1,radius,0),pipe(l+1,radius*.862,0),pipe(l,radius*.862,0),[.993,.956,.876],6,0,0,1,1,normals);
+      mesh.tri([mid,cy,out+.04],pipe(l,radius*.879,.0005),pipe(l+1,radius*.879,.0005),[.013,.011,.011],9)
+     }
+     const mz=z(v?762:743),my=v?.978:.935;
+     mesh.box([s*.944,my-.025,mz],.236,.039,.058,black,9,basis(-s*.21,0,s*.20));
+     // Streamlined mirrors with a reflective inset and upper painted shell.
+     const mirror=(i,j)=>{
+      let t=2*PI*i/14,p=-PI/2+PI*j/6;
+      const n=[cos(t)*cos(p),sin(p),sin(t)*cos(p)];
+      return [[s*1.065+.149*n[0],my+.026+.069*n[1],mz+.082*n[2]],n]
+     };
+     for(let i=0;i<14;i++)for(let j=0;j<6;j++){
+      let vs=[mirror(i,j),mirror(i+1,j),mirror(i+1,j+1),mirror(i,j+1)];
+      let face=i>=8&&i<=12&&j>=1&&j<=4;
+      mesh.quad(...vs.map(a=>a[0]),face?steel:black,face?6:j>3?5:9,0,0,1,1,vs.map(a=>a[1]))
+     }
+     if(v)mesh.tri([0,1.39,z(370)],[0,1.454,z(364)],[s*.024,1.394,z(422)],black,6);
     }
    }
-  }
-  for(let j of [0,sections.length-1]){
-   if(j===0&&!cheap)continue;let a=sections[j];
-   for(let i=1;i<a.length;i++){
-    mesh.tri([0,.48,a[i][2]],a[i-1],a[i],white,5,undefined,[0,0,j===0?-1:1])
+   mesh.box([0,.136,0],1.66,.085,3.96,[.014,.015,.019],9);
+   if(coarse)for(let x of [-1,1])for(let depth of c.z){
+    tire(mesh,c,v,x*c.track,depth,14)
    }
   }
-  let s=side;
-  function strip(points,col,k=9){let list=points.map(([x,y,z])=>[s*x,y,z]);for(let i=2;i<list.length;i++) mesh.tri(list[0],list[i-1],list[i],col,k,undefined,[0,0,list[i][2]>0?1:-1])}
-  strip([[.09,.13,2.339],[.105,.58,2.34],[.51,.56,2.34],[.48,.182,2.34]],dark);
-  strip([[.526,.17,2.334],[.584,.48,2.334],[.849,.462,2.31],[.826,.2,2.31]],black);
-  strip([[.455,.59,2.338],[.813,.641,2.336],[.97,.691,2.08],[.89,.521,2.24],[.525,.476,2.349]],black);
-  strip([[.499,.598,2.350],[.812,.628,2.34],[.963,.692,2.101],[.838,.568,2.314],[.57,.526,2.355]],[1.32,1.22,1],8);
-  if(cheap){strip([[0,.112,-2.328],[.905,.132,-2.273],[.963,.269,-2.245],[.817,.218,-2.302],[.657,.312,-2.317],[0,.32,-2.326]],carbon);
-  strip([[.27,.695,-2.307],[.731,.721,-2.306],[.951,.794,-2.225],[.967,.668,-2.214],[.816,.59,-2.303],[.59,.584,-2.316],[.36,.627,-2.323]],[.125,.017,.031]);
-  strip([[.309,.685,-2.325],[.703,.687,-2.325],[.939,.756,-2.264],[.89,.657,-2.29],[.755,.609,-2.326],[.52,.623,-2.327]],[.62,.01,.042],8);
-  strip([[.34,.673,-2.333],[.71,.669,-2.333],[.942,.736,-2.265],[.878,.694,-2.304],[.715,.646,-2.335],[.471,.65,-2.335]],[1.4,.106,.09],8);
-  strip([[.49,.641,-2.338],[.749,.628,-2.338],[.879,.683,-2.304],[.807,.625,-2.335],[.732,.615,-2.34]],[1,.047,.063],8);
-  }
-  mesh.box([s*.983,.128,0],.101,.052,2.112,carbon);
-  mesh.box([s*.952,.918,.618],.229,.047,.076,carbon,6,basis(0,0,s*.21));
-  mesh.box([s*1.094,.949,.622],.205,.082,.148,carbon,6,basis(s*-.2));mesh.box([s*1.098,.985,.623],.186,.038,.128,white,5,basis(s*-.2));
-  if(cheap){
-   for(let z of [-1.43,1.43])for(let i=0;i<14;i++){
-    const p=(j,x,r)=>[s*x,.346+r*cos(j*PI/7),z+r*sin(j*PI/7)];
-    mesh.quad(p(i,.788,.347),p(i+1,.788,.347),p(i+1,1.056,.347),p(i,1.056,.347),dark,9);
-    mesh.quad(p(i,1.056,.347),p(i+1,1.056,.347),p(i+1,1.056,.225),p(i,1.056,.225),black,9);
-    mesh.tri(p(i,1.056,0),p(i,1.056,.225),p(i+1,1.056,.225),i%2?steel:black,9);
+  loft(body,false);loft(lite,true);
+  tire(wheel,c,v,0,0,40);
+  fleet.push({body:body.upload(),lite:lite.upload(),wheel:wheel.upload()})
+ }
+ makeHood()
+}
+function tailDepth(x,y,v){
+ let q=abs(x);
+ return (v?.115:.197)*q**3+.023*(1-smooth(.148,.46,y))+.024*exp(-((y-(v?.693:.59))**2)/.0013)
+  -.043*exp(-((y-(v?.584:.526))**2)/.003)+.04*(1-smooth(.26,.39,q))*(1-smooth(.039,.104,abs(y-.428)))
+  +.025*smooth(.74,.85,y)
+}
+function noseDepth(x,y,v){
+ return (v?.124:.207)*abs(x)**3+.042*(1-smooth(.16,.319,y))+.045*smooth(.527,.815,y)
+}
+function endCap(mesh,c,v,s,front,end,coarse){
+ const [cx,cy,scale]=front?c.nose:c.tail,sign=front?1:-1;
+ const n=coarse?8:24;
+ const shape=front?noseDepth:tailDepth;
+ const heights=coarse?[0,.21,.52,.79,1]:[0,.06,.13,.19,.27,.34,.415,.49,.555,.61,.67,.725,.79,.841,.89,.95,1];
+ const crown=end.slice(4).reverse();
+ function point(i,j){
+  let f=i/n,t=heights[j];
+  let lower=t<.13?0:t<.49?1:t<.79?2:3;
+  let frac=[0,.13,.49,.79,1];
+  let xEnd=mix(end[lower][0],end[lower+1][0],(t-frac[lower])/(frac[lower+1]-frac[lower]));
+  let xx=s*abs(xEnd)*f;
+  let target=abs(end[4][0])*f;
+  let ix=0;
+  while(ix<8&&target>abs(crown[ix+1][0]))ix++;
+  let a=crown[ix],b=crown[ix+1],h=mix(a[1],b[1],clamp((target-abs(a[0]))/abs(b[0]-a[0])));
+  let bottom=.106+.036*smooth(.73,.97,f);
+  let y=mix(bottom,h,t);
+  if(i===n)y=mix(end[lower][1],end[lower+1][1],(t-frac[lower])/(frac[lower+1]-frac[lower]));
+  let z=sign*(c.length/2-shape(xx,y,v));
+  if(i===n)z=mix(end[lower][2],end[lower+1][2],(t-frac[lower])/(frac[lower+1]-frac[lower]));
+  else if(t===1)z=mix(a[2],b[2],clamp((target-abs(a[0]))/abs(b[0]-a[0])));
+  let u=cx+xx*scale*(front?(v?1.008:1.014):(v?.989:.995));
+  let btm=front?(v?1187:524):(v?754:640),top=front?(v?863:272):(v?248:203);
+  let py=mix(btm,top,t);
+  if(front)py-=(v?11:56)*smooth(.31,.92,f)*t**2;
+  else py+=(v?73:44)*smooth(.75,1,f)*t**2;
+  let dx=(shape(xx+.005,y,v)-shape(xx-.005,y,v))/.01;
+  let dy=(shape(xx,y+.005,v)-shape(xx,y-.005,v))/.01;
+  return {p:[xx,y,z],uv:[u/1254,py/1254],N:norm([dx+s*.73*f**9,dy+.63*t**9,sign])}
+ }
+ let k=front?24:20+v;
+ for(let i=0;i<n;i++){
+  let prev=null;
+  for(let j=0;j<heights.length;j++){
+   let next=[point(i,j),point(i+1,j)];
+   if(prev){
+    let [a,b]=prev,[d,e]=next;
+    function triangle(x,y,z){mesh.tri(x.p,y.p,z.p,white,k,[x.uv,y.uv,z.uv],[x.N,y.N,z.N])}
+    triangle(a,b,e);triangle(a,e,d)
    }
-   return
-  }
-  // Brake calipers stay fixed while the machined wheel faces rotate.
-  for(let z of [-1.438,1.438]){
-   mesh.box([s*1.05,.364,z-.172],.021,.196,.075,[.893,.171,.036],9,basis(0,.093))
-  }
-  // Door joints, sill vents and flush handle.
-  mesh.box([s*1.002,.755,-.617],.018,.025,.176,carbon,6);
-  for(let [x,z] of [[.994,-.828],[.975,.768]]){
-   mesh.quad([s*x,.176,z],[s*(x+.02),.52,z],[s*(x+.02),.52,z+.006],[s*x,.176,z+.006],black,9);
-  }
-  for(let j=0;j<3;j++)mesh.box([s*1.009,.565+j*.027,.878],.018,.012,.198,carbon,9,basis(0,-.23));
-  // Side pillar and wheel arch lips.
-  mesh.box([s*.785,1.114,-.428],.046,.442,.058,black,9,basis(0,0,s*.329));
-  for(let z of [-1.438,1.438]){
-   for(let j=0;j<22;j++){
-    function arc(i,r){let a=i/22*PI;return [s*(1.043-.029*abs(cos(a))),.346+r*sin(a),z+r*cos(a)]}
-    mesh.quad(arc(j,.371),arc(j+1,.371),arc(j+1,.399),arc(j,.399),white,5,0,0,1,1,[s,.28,0]);
-   }
+   prev=next
   }
  }
- carBody=new Mesh();plainCar=new Mesh();bonnet=new Mesh();
- for(let s of [-1,1]){half(carBody,s,false);half(plainCar,s,true)}
- // Close the back edge of the bonnet at the cowl for the hood camera.
+}
+function tire(mesh,c,v,center,depth,n){
+ const r=c.r,half=v?.137:.153;
+ function pt(i,x,l){
+  let a=i*2*PI/n;
+  return [center+x,(center?c.r:0)+l*r*cos(a),depth+l*r*sin(a)]
+ }
+ for(let j=0;j<n;j++){
+  let dark=[.029,.032,.038];
+  mesh.quad(pt(j,-half,1),pt(j+1,-half,1),pt(j+1,half,1),pt(j,half,1),dark,26,j*6/n,0,(j+1)*6/n,1);
+  for(let side of [-1,1]){
+   if(center&&Math.sign(center)!==side)continue;
+   let a=side*half,b=side*(half+.013);
+   mesh.quad(pt(j,a,1),pt(j+1,a,1),pt(j+1,b,.935),pt(j,b,.935),dark,9,0,0,1,1,[side,0,0]);
+   let uv=i=>[(c.axles[0]+sin(i*2*PI/n)*c.radius*.95)/1254,(c.wheelY-cos(i*2*PI/n)*c.radius*.95)/1254];
+   mesh.tri(pt(0,b-.012*side,0),pt(j,b,.94),pt(j+1,b,.94),white,27+v,[[c.axles[0]/1254,c.wheelY/1254],uv(j),uv(j+1)],[side,0,0])
+  }
+ }
+}
+function makeHood(){
+ bonnet=new Mesh();
  function cowl(x,z){
   let a=abs(x),t=z-.92;
   return [x,.898-.097*t-.092*t*t-.017*a*a+.028*exp(-((a-.728)**2)*53)+.018*exp(-((a-.48)**2)*580),z]
@@ -114,109 +236,4 @@ function buildCar(){
   bonnet.quad(...ps.map(t=>cowl(...t)),white,5,0,0,1,1,ps.map(t=>cowlNormal(...t)))
  }
  bonnet.upload();
- coupeTail(carBody);
- carBody.box([0,.146,2.29],1.917,.067,.214,carbon);
- plainCar.box([0,.147,2.27],1.905,.078,.202,carbon);plainCar.box([0,.466,-2.312],.478,.136,.023,steel);carBody.upload();plainCar.upload();
- rim=new Mesh();
- for(let i=0;i<32;i++){
-  const circle=(j,x,r)=>[x,cos(j*PI/16)*r,sin(j*PI/16)*r];
-  rim.quad(circle(i,-.152,.352),circle(i+1,-.152,.352),circle(i+1,.152,.352),circle(i,.152,.352),dark,9);
-  for(let s of [-1,1]){
-   for(let [r,q,x,col] of [[.352,.305,.149,[.059,.059,.062]],[.305,.277,.15,dark],[.277,.262,.153,steel],[.262,.236,.141,black],[.236,0,.14,[.102,.095,.09]],[.078,.024,.161,black],[.026,0,.162,steel]]){
-    rim.quad(circle(i,x*s,r),circle(i+1,x*s,r),circle(i+1,x*s,q),circle(i,x*s,q),col,9,0,0,1,1,[s,0,0]);
-   }
-   if(i%4===0)for(let skew of [-.53,.53]) rim.quad(circle(i-.61,s*.166,.065),circle(i+.61,s*.166,.065),circle(i+.22+skew,s*.166,.272),circle(i-.22+skew,s*.166,.272),[.83,.835,.836],6,0,0,1,1,[s,.21*cos(i*PI/16),.21*sin(i*PI/16)]);
-  }
- }
- rim.upload()
-}
-// A continuous sculpted tail panel. The pressings, lamp strips and seams
-// share the same surface so there are no floating decals in oblique views.
-function coupeTail(mesh){
- const rubber=[.019,.021,.025],gunmetal=[.096,.106,.114],mirror=[.718,.71,.714];
- function profile(x,y){
-  let a=abs(x),cap=smooth(.69,.82,y);
-  return -2.29-.065*(1-(a/.812)**2)
-    -.043*exp(-((y-.518)**2)/.004)
-    +.029*exp(-((y-.588)**2)/.0008)
-    +.085*(1-smooth(.152,.387,y))+.023*cap
-    +.065*(1-smooth(.244,.378,a))*smooth(.305,.37,y)*(1-smooth(.465,.511,y));
- }
- function point(x,y,d=0){return [x,y,profile(x,y)-d]}
- function fac(x,y){return norm([(profile(x+.004,y)-profile(x-.004,y))/.008,(profile(x,y+.003)-profile(x,y-.003))/.006,-1])}
- const heights=[.135,.182,.232,.279,.315,.343,.368,.412,.46,.488,.508,.524,.54,.556,.579,.598,.63,.71,.751,.776,.797,.82];
- for(let s of [-1,1]){
-  for(let i=0;i<15;i++){
-   const x0=s*.81*i/15,x1=s*.81*(i+1)/15;
-   for(let j=0;j<heights.length-1;j++){
-    const y=heights[j],v=heights[j+1],p=[[x0,y],[x1,y],[x1,v],[x0,v]];
-    const w=abs(x0);
-    let lower=y<.18||(y<.232&&w<.75)||(y<.279&&w<.71);
-    const k=lower?9:5;
-    mesh.quad(...p.map(([x,y])=>point(x,y)),lower?rubber:white,k,0,0,1,1,p.map(([x,y])=>fac(x,y)));
-   }
-  }
-  // Close the sculpted panel against the rear fenders and trunk lip.
-  for(let j=0;j<heights.length-1;j++){
-   let y=heights[j],v=heights[j+1];
-   mesh.quad(point(.81*s,y),point(.81*s,v),[.89*s,min(.78,v),-2.253],[.89*s,min(.78,y),-2.253],white,y<.23?9:5,0,0,1,1,norm([s*.76,.12,-.76]))
-  }
-  for(let i=0;i<12;i++){
-   let x=s*.81*i/12,u=s*.81*(i+1)/12;
-   mesh.quad(point(x,.82),point(u,.82),[u,.856-.034*abs(u),-2.266],[x,.856-.034*abs(x),-2.266],white,5,0,0,1,1,[0,.8,-.6])
-  }
-  function band(seq,col,k=9,d=.007){
-   const xyz=([x,lo,hi,z],top)=>[s*x,top?hi:lo,(z??profile(x,(lo+hi)*.5))-d];
-   for(let i=1;i<seq.length;i++){
-    let a=seq[i-1],b=seq[i],n=norm([s*max(0,b[0]-.51)*1.21,.07,-1]);
-    mesh.quad(xyz(a,false),xyz(a,true),xyz(b,true),xyz(b,false),col,k,0,0,1,1,n)
-   }
-  }
-  band([[0,.79,.804],[.498,.79,.804],[.73,.784,.798],[.89,.775,.782,-2.26]],rubber,9,.009);
-  band([[0,.797,.842,-2.348],[.46,.803,.844,-2.345],[.71,.799,.852,-2.328],[.885,.787,.85,-2.265],[.938,.788,.832,-2.208]],gunmetal,6,.012);
-  // Shadow gap and a deep ruby housing around the two LED light guides.
-  let shell=[[.244,.684,.704,-2.352],[.284,.624,.716,-2.356],[.39,.596,.727,-2.352],[.587,.60,.733,-2.344],[.733,.612,.747,-2.33],[.851,.63,.751,-2.306],[.934,.656,.748,-2.261],[.978,.674,.738,-2.172],[1.003,.72,.724,-2.03]];
-  band(shell,[.031,.018,.022],9,.013);
-  const inset=(b,t)=>shell.map(([x,y,h,z])=>[x,mix(y,h,b),mix(y,h,t),z]);
-  band(inset(.07,.9),[.224,.012,.015],6,.016);
-  band(inset(.1,.27),[.401,.013,.022],8,.02);
-  band(inset(.37,.52),[.037,.011,.014],9,.02);
-  band(inset(.674,.88),[1.35,.074,.042],8,.021);
-  band(inset(.732,.8),[1.8,.46,.246],8,.023);
-  band(inset(.198,.324),[1.42,.104,.053],8,.024);
-  for(let j=0;j<8;j++){
-   let x=.5+j*.043,z=-2.35+.14*(x-.5);
-   band([[x,.654+.09*(x-.5),.674+.104*(x-.5),z],[x+.023,.654+.09*(x-.5),.674+.104*(x-.5),z+.004]],[.78,.055,.029],8,.022)
-  }
-  band([[0,.548,.554,-2.40],[.335,.548,.554,-2.38],[.575,.56,.565,-2.354],[.703,.576,.58,-2.339],[.797,.615,.62,-2.323]],rubber,9,.002);
-  band([[.698,.295,.317,-2.345],[.776,.31,.343,-2.328],[.86,.344,.366,-2.302],[.906,.371,.381,-2.268]],rubber,9,.008);
-  band([[.715,.304,.315,-2.347],[.824,.334,.355,-2.315],[.889,.365,.377,-2.28]],[.61,.024,.018],8,.012);
-  band([[.332,.11,.24,-2.331],[.43,.107,.299,-2.349],[.63,.124,.29,-2.33],[.78,.149,.203,-2.295],[.88,.179,.192,-2.254]],rubber,9,.012);
-  band([[.002,.155,.284,-2.326],[.324,.127,.284,-2.31],[.423,.159,.235,-2.307]],gunmetal,9,.011);
-  for(let j=0;j<5;j++)mesh.box([s*(.038+.073*j),.166,-2.325],.012,.139,.163,rubber,9,basis(0,-.18));
-  for(let center of [.481,.643]){
-   for(let j=0;j<24;j++){
-    const p=(i,r,z)=>[s*center+cos(i*PI/12)*r,.196+sin(i*PI/12)*r,z];
-    const normal=i=>[cos(i*PI/12),sin(i*PI/12),-.57];
-    let a=normal(j),b=normal(j+1);
-    mesh.quad(p(j,.078,-2.425),p(j+1,.078,-2.425),p(j+1,.068,-2.425),p(j,.068,-2.425),mirror,6,0,0,1,1,[a,b,b,a]);
-    mesh.quad(p(j,.067,-2.425),p(j+1,.067,-2.425),p(j+1,.061,-2.381),p(j,.061,-2.381),[.137,.115,.102],9);
-    mesh.tri([s*center,.196,-2.382],p(j,.064,-2.383),p(j+1,.064,-2.383),[.008,.007,.008]);
-    mesh.quad(p(j,.078,-2.425),p(j+1,.078,-2.425),p(j+1,.08,-2.27),p(j,.08,-2.27),gunmetal,6,0,0,1,1,[a,b,b,a])
-   }
-  }
-  // Machined risers and beveled end plates on the aerofoil.
-  mesh.box([s*.52,1.061,-1.986],.027,.412,.108,rubber,6,basis(0,.39));
-  mesh.box([s*.52,1.05,-2.06],.017,.348,.056,gunmetal,6,basis(0,.08));
-  mesh.box([s*.52,.912,-1.917],.105,.033,.277,rubber);
-  mesh.box([s*1.053,1.258,-2.068],.023,.15,.364,gunmetal,6,basis(0,-.125));
-  mesh.box([s*1.054,1.269,-2.25],.029,.153,.022,rubber,6,basis(0,-.125));
-  mesh.box([s*1.067,1.254,-2.066],.005,.008,.323,orange,8,basis(0,-.125));
- }
- mesh.box([0,1.256,-2.052],2.115,.037,.316,rubber,6,basis(0,.049));
- mesh.box([0,1.282,-2.201],2.114,.025,.025,gunmetal,6,basis(0,.02));
- mesh.box([0,.419,-2.363],.517,.154,.036,rubber);
- mesh.quad([-.244,.482,-2.384],[-.244,.354,-2.384],[.244,.354,-2.384],[.244,.482,-2.384],[.85,.84,.8],4,.003,.502,.497,.649);
- mesh.box([0,.66,-2.359],.152,.042,.018,rubber);
- for(let j=0;j<3;j++)mesh.box([-.042+j*.042,.661,-2.37],.025,.032,.01,[steel,white,red][j],6,basis(0,0,-.38))
 }
